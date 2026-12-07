@@ -1,0 +1,59 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Configuration centralisée de l'application TENDER AI."""
+
+    app_name: str = "TENDER AI API"
+    app_env: str = "development"
+    api_v1_prefix: str = "/api/v1"
+
+    database_url: str = "postgresql+psycopg://tender_user:change_me_in_production@localhost:5432/tender_ai"
+    backend_cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    backend_cors_origin_regex: str = ""
+
+    # --- Moteur LLM (API compatible OpenAI) ---
+    llm_api_key: str = ""
+    llm_base_url: str = "https://api.featherless.ai/v1"
+    llm_model: str = "Qwen/Qwen3-8B"
+    llm_timeout_seconds: float = 180.0
+    llm_max_tokens: int = 2048
+    llm_temperature: float = 0.2
+    llm_enable_thinking: bool = False
+    llm_send_chat_template_kwargs: bool = True
+
+    upload_dir: str = "./storage/documents"
+    tesseract_cmd: str = "tesseract"
+
+    # --- Collecte automatisée Playwright / RSS (Phase 4) ---
+    collector_enabled: bool = True
+    collector_user_agent: str = "TENDER-AI-Collector/1.0 (+https://tender-ai.local)"
+    collector_timeout_seconds: float = 45.0
+    collector_max_items_per_source: int = 50
+    collector_interval_minutes: int = 180
+    # Ignore les avis dont la date limite est déjà passée (veille d'opportunités actives).
+    collector_skip_expired: bool = True
+    # Délai laissé au JavaScript de la page (ex. DataTables) avant l'extraction.
+    collector_render_delay_ms: int = 1500
+
+    # --- Notifications d'échéances (Phase 4) ---
+    notification_scan_enabled: bool = True
+    notification_scan_interval_minutes: int = 360
+    notification_deadline_days: int = 7
+
+    model_config = SettingsConfigDict(
+        env_file="../.env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [origin.strip() for origin in self.backend_cors_origins.split(",") if origin.strip()]
+
+    @property
+    def llm_configured(self) -> bool:
+        return bool(self.llm_api_key.strip())
+
+
+settings = Settings()
