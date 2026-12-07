@@ -1,0 +1,38 @@
+databases:
+  - name: tender-ai-db
+    databaseName: tender_ai
+    user: tender_user
+    plan: free
+
+services:
+  - type: web
+    name: tender-ai-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: tender-ai-db
+          property: connectionString
+      - key: BACKEND_CORS_ORIGINS
+        value: https://tender-ai-nu.vercel.app
+      - key: BACKEND_CORS_ORIGIN_REGEX
+        value: https://.*\.vercel\.app
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_BASE_URL
+        value: https://api.featherless.ai/v1
+      - key: LLM_MODEL
+        value: Qwen/Qwen3-8B
+      - key: LLM_ENABLE_THINKING
+        value: "false"
+      - key: LLM_SEND_CHAT_TEMPLATE_KWARGS
+        value: "true"
+      - key: UPLOAD_DIR
+        value: /app/storage/documents

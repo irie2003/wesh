@@ -17,11 +17,19 @@ Le projet **TENDER AI** est composé de deux services distincts :
 
 ## Étape 1 — Déployer la base PostgreSQL et le Backend Docker
 
-1. Créez une base **PostgreSQL** managée (ex. Render Postgres, Railway Postgres, Neon ou Supabase) et récupérez son URL au format SQLAlchemy :
-   ```text
-   postgresql+psycopg://USER:PASSWORD@HOST:5432/DB_NAME
-   ```
-   *(Si l'hébergeur fournit `postgres://...` ou `postgresql://...`, remplacez le préfixe par `postgresql+psycopg://`.)*
+### Option recommandée : Blueprint Render en 1 clic (`render.yaml`)
+
+Le fichier [render.yaml](../render.yaml) à la racine provisionne automatiquement la base PostgreSQL (`tender-ai-db`) et le service Docker FastAPI (`tender-ai-api`) avec CORS préconfiguré pour `https://tender-ai-nu.vercel.app` :
+
+1. Connectez-vous sur [dashboard.render.com](https://dashboard.render.com).
+2. Cliquez sur **New + → Blueprint**.
+3. Sélectionnez le dépôt GitHub **`irie2003/wesh`**.
+4. Renseignez la variable secrète demandée `LLM_API_KEY` puis validez (**Apply**).
+5. Une fois le déploiement prêt, récupérez l'URL publique du service (ex. `https://tender-ai-api.onrender.com`).
+
+### Option manuelle (Railway, Fly.io ou VPS)
+
+1. Créez une base **PostgreSQL** managée (ex. Render Postgres, Railway Postgres, Neon ou Supabase) et récupérez son URL (`postgres://...`, `postgresql://...` ou `postgresql+psycopg://...` — le backend convertit automatiquement vers `psycopg` v3).
 
 2. Déployez le service Docker depuis le dossier **`backend`** (Root Directory : `backend`, Dockerfile : `backend/Dockerfile`) sur **Render**, **Railway**, **Fly.io** ou votre **VPS**.
 
