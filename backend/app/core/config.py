@@ -1,6 +1,6 @@
 import os
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,6 +12,12 @@ class Settings(BaseSettings):
     api_v1_prefix: str = "/api/v1"
 
     database_url: str = "postgresql+psycopg://tender_user:change_me_in_production@localhost:5432/tender_ai"
+    # Variables injectées par l'intégration Neon / Vercel Postgres. Elles servent
+    # de repli quand DATABASE_URL n'est pas définie (l'intégration Vercel nomme
+    # parfois la connexion POSTGRES_URL_NON_POOLING au lieu de DATABASE_URL).
+    postgres_url: str = ""
+    postgres_url_non_pooling: str = ""
+    postgres_url_no_ssl: str = ""
     backend_cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     backend_cors_origin_regex: str = ""
 
@@ -57,6 +63,18 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def resolve_database_url(cls, data):
+        """Déduit DATABASE_URL des variables Neon si elle est absente."""
+        if isinstance(data, dict) and not str(data.get("database_url") or "").strip():
+            for key in ("postgres_url_non_pooling", "postgres_url"):
+                value = data.get(key)
+                if isinstance(value, str) and value.strip():
+                    data["database_url"] = value.strip()
+                    break
+        return data
 
     @field_validator("database_url", mode="before")
     @classmethod
