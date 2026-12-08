@@ -1,9 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["fra1"],
   "functions": {
     "app/main.py": {
       "maxDuration": 60,
-      "includeFiles": ["alembic/**", "alembic.ini"]
+      "includeFiles": "{alembic/**,alembic.ini}"
     }
   },
   "crons": [
