@@ -1,0 +1,6 @@
+# Dépendances lourdes, réservées au déploiement Docker / local.
+# Non installées sur Vercel (limites de taille et absence de binaires système).
+pymupdf>=1.24.0
+pytesseract>=0.3.13
+pillow>=10.0.0
+playwright>=1.48.0

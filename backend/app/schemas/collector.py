@@ -80,6 +80,7 @@ class CollectorSourceListResponse(BaseModel):
     active_sources: int
     playwright_installed: bool
     browser_installed: bool
+    http_fallback_installed: bool = False
     status: str = "ok"
     message: str | None = None
 

@@ -116,9 +116,18 @@ Services exposés par défaut :
 
 ---
 
-### Option 4 : Déploiement en production (Vercel + Backend Docker)
+### Option 4 : Déploiement en production (Vercel)
 
-Consultez le guide dédié [DEPLOYMENT_VERCEL.md](docs/DEPLOYMENT_VERCEL.md) pour héberger le **frontend sur Vercel** (`Root Directory: frontend`) et le **backend FastAPI + Playwright + Tesseract + PostgreSQL** sur un hébergeur Docker (Render, Railway, Fly.io ou VPS).
+Le guide dédié [DEPLOYMENT_VERCEL.md](docs/DEPLOYMENT_VERCEL.md) décrit la configuration complète :
+frontend sur Vercel (`Root Directory: frontend`), **API FastAPI sur un second projet Vercel**
+(`Root Directory: backend`, détection FastAPI automatique), PostgreSQL managé (Neon) et
+collecte planifiée par **Vercel Cron**.
+
+> Sans `VITE_API_BASE_URL` au moment du build, le front appelle `/api/v1` sur sa propre origine :
+> l'API doit alors être déployée sur le même domaine. Pensez à **redéployer** après avoir ajouté la variable.
+
+Pour les fonctionnalités complètes (OCR, Playwright, uploads persistants), le **blueprint Docker
+Render** (`render.yaml`) reste l'option recommandée : seul `VITE_API_BASE_URL` change côté front.
 
 ---
 

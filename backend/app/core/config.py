@@ -1,3 +1,5 @@
+import os
+
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -25,6 +27,14 @@ class Settings(BaseSettings):
 
     upload_dir: str = "./storage/documents"
     tesseract_cmd: str = "tesseract"
+
+    # --- Déploiement (Vercel / Docker) ---
+    # Sur Vercel (serverless), l'instance ne vit pas entre deux requêtes :
+    # les tâches périodiques internes sont désactivées et remplacées par des crons.
+    auto_migrate: bool = False
+    enable_inprocess_scheduler: bool = True
+    # Secret attendu sur /api/v1/cron/* (Vercel Cron envoie "Authorization: Bearer <secret>").
+    cron_secret: str = ""
 
     # --- Collecte automatisée Playwright / RSS (Phase 4) ---
     collector_enabled: bool = True
@@ -67,6 +77,21 @@ class Settings(BaseSettings):
     @property
     def llm_configured(self) -> bool:
         return bool(self.llm_api_key.strip())
+
+    @property
+    def is_serverless(self) -> bool:
+        """Vrai sur Vercel/AWS Lambda : pas de processus long ni de disque persistant."""
+        return bool(os.environ.get("VERCEL") or os.environ.get("AWS_LAMBDA_FUNCTION_NAME"))
+
+    @property
+    def scheduler_enabled(self) -> bool:
+        """Les boucles asyncio ne survivent pas au serverless : on les coupe."""
+        return self.enable_inprocess_scheduler and not self.is_serverless
+
+    @property
+    def auto_migrate_enabled(self) -> bool:
+        """Applique les migrations Alembic au démarrage (obligatoire sur Vercel)."""
+        return self.auto_migrate or self.is_serverless
 
 
 settings = Settings()

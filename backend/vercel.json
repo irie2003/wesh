@@ -1,0 +1,19 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app/main.py": {
+      "maxDuration": 60,
+      "includeFiles": ["alembic/**", "alembic.ini"]
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/v1/cron/collect",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/v1/cron/deadlines",
+      "schedule": "30 5 * * *"
+    }
+  ]
+}

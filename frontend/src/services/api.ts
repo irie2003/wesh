@@ -27,8 +27,23 @@ import type {
   TenderStatus,
 } from "../types/tender";
 
-export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "") || "http://localhost:8000/api/v1";
+function resolveApiBaseUrl(): string {
+  const configured = import.meta.env.VITE_API_BASE_URL?.trim();
+  if (configured) {
+    const withoutSlash = configured.replace(/\/$/, "");
+    // Tolérance : si l'utilisateur saisit seulement le domaine de l'API
+    // (ex. https://tender-ai-api.vercel.app), on ajoute le préfixe attendu.
+    if (/^https?:\/\//i.test(withoutSlash) && !withoutSlash.endsWith("/api/v1")) {
+      return `${withoutSlash}/api/v1`;
+    }
+    return withoutSlash;
+  }
+  // Par défaut : même origine (Vercel sert l'API et le front ensemble).
+  // En local, le proxy Vite relaie /api vers FastAPI (voir vite.config.ts).
+  return "/api/v1";
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 export interface ApiResult<T> {
   ok: boolean;
@@ -67,7 +82,8 @@ async function requestJson<T>(
       ? { Accept: "application/json", ...init.headers }
       : { Accept: "application/json", "Content-Type": "application/json", ...init.headers };
 
-    const response = await fetch(`${API_BASE_URL}${path}`, {
+    const target = `${API_BASE_URL}${path}`;
+    const response = await fetch(target, {
       ...init,
       headers,
       signal: controller.signal,
@@ -75,22 +91,39 @@ async function requestJson<T>(
 
     if (!response.ok) {
       let detail = `Erreur HTTP ${response.status} sur ${path}`;
+      const body = await response.text();
       try {
-        const body = (await response.json()) as { detail?: string; message?: string };
-        if (body.detail) detail = body.detail;
-        else if (body.message) detail = body.message;
+        const parsed = JSON.parse(body) as { detail?: string; message?: string };
+        if (parsed.detail) detail = parsed.detail;
+        else if (parsed.message) detail = parsed.message;
       } catch {
-        // Ignorer l'absence de corps JSON
+        if (response.status === 404) {
+          detail =
+            `API introuvable sur ${API_BASE_URL}. ` +
+            "Vérifiez que le backend est déployé et que VITE_API_BASE_URL est correct.";
+        }
       }
-      return { ok: false, data: null, error: detail };
+      return { ok: false, data: null, error: `${detail} (${target})` };
     }
 
     if (response.status === 204) {
       return { ok: true, data: null, error: null };
     }
 
-    const data = (await response.json()) as T;
-    return { ok: true, data, error: null };
+    const text = await response.text();
+    if (!text) {
+      return { ok: true, data: null, error: null };
+    }
+
+    try {
+      return { ok: true, data: JSON.parse(text) as T, error: null };
+    } catch {
+      return {
+        ok: false,
+        data: null,
+        error: `Réponse non JSON reçue depuis ${target}. Le front pointe probablement vers une mauvaise API.`,
+      };
+    }
   } catch (err) {
     const message = timedOut
       ? `Délai dépassé (${Math.round(timeoutMs / 1000)} s) : le backend ne répond pas.`
@@ -100,7 +133,7 @@ async function requestJson<T>(
     return {
       ok: false,
       data: null,
-      error: message,
+      error: `${message} — ${API_BASE_URL}${path}`,
     };
   } finally {
     window.clearTimeout(timeoutId);

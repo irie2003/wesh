@@ -13,6 +13,7 @@ est créée pour chaque nouvelle détection.
 from __future__ import annotations
 
 import importlib.util
+import logging
 import os
 import re
 import unicodedata
@@ -29,6 +30,8 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models import CollectorSource, Notification, Tender, TenderStatus
+
+logger = logging.getLogger(__name__)
 
 FRENCH_MONTHS = {
     "janvier": 1,
@@ -162,9 +165,15 @@ def run_collector_once() -> dict:
 
 def collector_status() -> dict:
     installed, browser, message = _detect_playwright()
+    http_fallback = importlib.util.find_spec("bs4") is not None
+    if not browser and http_fallback and message:
+        message = (
+            f"{message} Repli HTTP (BeautifulSoup) actif pour les pages HTML statiques."
+        )
     return {
         "playwright_installed": installed,
         "browser_installed": browser,
+        "http_fallback_installed": http_fallback,
         "message": message,
     }
 
@@ -429,6 +438,113 @@ class TenderCollectorService:
 
     # ------------------------------------------------------------ HTML source
     def _fetch_html(self, source: CollectorSource) -> list[dict]:
+        """Récupère une source HTML : Playwright si disponible, sinon HTTP simple.
+
+        Le repli HTTP permet à l'hébergement serverless (Vercel) de collecter les
+        portails dont le tableau est rendu côté serveur (cas du DGMP).
+        """
+        if not (source.item_selector or "").strip():
+            raise CollectorError("item_selector manquant pour cette source HTML.")
+
+        try:
+            return self._fetch_html_playwright(source)
+        except Exception as playwright_error:  # noqa: BLE001 - on tente le repli
+            logger.warning(
+                "Playwright indisponible ou en échec (%s) : repli HTTP pour %s",
+                playwright_error,
+                source.url,
+            )
+            try:
+                return self._fetch_html_httpx(source)
+            except CollectorError as http_error:
+                raise CollectorError(
+                    f"Échec de la collecte HTML (Playwright : {playwright_error} ; "
+                    f"HTTP : {http_error})."
+                ) from http_error
+
+    def _fetch_html_http_headers(self) -> dict[str, str]:
+        return {
+            "User-Agent": settings.collector_user_agent,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.7",
+            "Connection": "keep-alive",
+        }
+
+    def _fetch_html_httpx(self, source: CollectorSource) -> list[dict]:
+        """Extraction sans navigateur (BeautifulSoup) pour les pages statiques."""
+        try:
+            from bs4 import BeautifulSoup
+        except ImportError as exc:  # pragma: no cover
+            raise CollectorError(
+                "Ni Playwright ni BeautifulSoup ne sont installés : collecte HTML impossible."
+            ) from exc
+
+        timeout = settings.collector_timeout_seconds
+        response = None
+        last_error: Exception | None = None
+        # Une coupure TCP (ECONNRESET) est fréquente sur les portails publics :
+        # on retente une fois avant d'abandonner.
+        for attempt in range(2):
+            try:
+                response = httpx.get(
+                    source.url,
+                    headers=self._fetch_html_http_headers(),
+                    timeout=timeout,
+                    follow_redirects=True,
+                )
+                response.raise_for_status()
+                break
+            except httpx.HTTPError as exc:
+                last_error = exc
+                response = None
+                if attempt == 0:
+                    continue
+
+        if response is None:
+            raise CollectorError(f"Page HTML inaccessible : {last_error}")
+
+        try:
+            soup = BeautifulSoup(response.text, "lxml")
+        except Exception:
+            soup = BeautifulSoup(response.text, "html.parser")
+
+        elements = soup.select(source.item_selector)[:2000]
+        items: list[dict] = []
+
+        def pick(element, selector: str | None) -> str | None:
+            if not selector:
+                return None
+            target = element.select_one(selector)
+            return target.get_text(" ", strip=True) if target else None
+
+        for element in elements:
+            link_element = (
+                element.select_one(source.link_selector)
+                if source.link_selector
+                else element.find("a")
+            )
+            href = (link_element.get("href") if link_element else None) or element.get("href")
+
+            text = element.get_text(" ", strip=True)
+            title = _clean_text(pick(element, source.title_selector)) or _clean_text(text)
+            if not title:
+                continue
+
+            items.append(
+                {
+                    "title": title,
+                    "source_url": urljoin(source.url, href) if href else source.url,
+                    "reference": _clean_text(pick(element, source.reference_selector)),
+                    "organization": _clean_text(pick(element, source.organization_selector)),
+                    "published_at": _clean_text(pick(element, source.published_selector)),
+                    "deadline_at": _clean_text(pick(element, source.deadline_selector)),
+                    "description": (_clean_text(text) or "")[:4000] or None,
+                }
+            )
+
+        return items
+
+    def _fetch_html_playwright(self, source: CollectorSource) -> list[dict]:
         if not (source.item_selector or "").strip():
             raise CollectorError("item_selector manquant pour cette source HTML.")
 

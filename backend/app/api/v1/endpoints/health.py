@@ -15,6 +15,12 @@ def get_health() -> HealthResponse:
     db_ok = check_database_connection()
     llm_ok = settings.llm_configured
     playwright_installed = importlib.util.find_spec("playwright") is not None
+    http_collector_installed = importlib.util.find_spec("bs4") is not None
+    ocr_installed = (
+        importlib.util.find_spec("fitz") is not None
+        and importlib.util.find_spec("pytesseract") is not None
+    )
+    collector_ready = (playwright_installed or http_collector_installed) and settings.collector_enabled
 
     modules = [
         ModuleStatus(
@@ -29,8 +35,12 @@ def get_health() -> HealthResponse:
         ),
         ModuleStatus(
             name="PyMuPDF & Tesseract OCR",
-            state="ready",
-            detail="Pipeline d'extraction PDF et OCR opérationnel (Phase 3)",
+            state="ready" if ocr_installed else "unconfigured",
+            detail=(
+                "Pipeline d'extraction PDF et OCR opérationnel (Phase 3)"
+                if ocr_installed
+                else "Indisponible dans cet environnement (déploiement Docker requis)"
+            ),
         ),
         ModuleStatus(
             name=f"Moteur IA — {settings.llm_model} (Analyse & Assistant)",
@@ -43,11 +53,11 @@ def get_health() -> HealthResponse:
         ),
         ModuleStatus(
             name="Collecteur Playwright & sources",
-            state="ready" if playwright_installed and settings.collector_enabled else "unconfigured",
+            state="ready" if collector_ready else "unconfigured",
             detail=(
-                "Collecte HTML (Playwright) et RSS active (Phase 4)"
-                if playwright_installed and settings.collector_enabled
-                else "Playwright non installé ou collecte désactivée"
+                "Collecte HTML (Playwright ou repli HTTP) et RSS active (Phase 4)"
+                if collector_ready
+                else "Collecte désactivée ou aucune méthode d'extraction HTML disponible"
             ),
         ),
         ModuleStatus(
@@ -64,6 +74,8 @@ def get_health() -> HealthResponse:
             state="ready" if db_ok and settings.collector_enabled else "unconfigured",
             detail=(
                 f"Collecte toutes les {settings.collector_interval_minutes} min + scoring profil (Phase 5)"
+                if db_ok and settings.collector_enabled and settings.scheduler_enabled
+                else "Déclenchée par les crons /api/v1/cron/* (hébergement serverless)"
                 if db_ok and settings.collector_enabled
                 else "Collecte désactivée ou base indisponible"
             ),

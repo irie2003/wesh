@@ -1,3 +1,5 @@
+# Dépendances de base — compatibles hébergement serverless (Vercel).
+# Les paquets lourds (navigateur Playwright, OCR) sont dans requirements-optional.txt.
 fastapi>=0.115.0
 uvicorn[standard]>=0.32.0
 sqlalchemy>=2.0.35
@@ -6,8 +8,6 @@ pydantic>=2.9.0
 pydantic-settings>=2.6.0
 python-multipart>=0.0.12
 httpx>=0.27.0
-pymupdf>=1.24.0
-pytesseract>=0.3.13
-pillow>=10.0.0
-playwright>=1.48.0
+beautifulsoup4>=4.12.0
+lxml>=5.0.0
 alembic>=1.14.0

@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
+from app.core.bootstrap import ensure_database_ready
 from app.core.config import settings
 from app.services.notifications import run_deadline_scan_once
 from app.services.scraper import run_collector_once
@@ -31,6 +32,21 @@ async def _periodic(name: str, interval_minutes: int, fn, initial_delay: int = 1
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     tasks: list[asyncio.Task] = []
+
+    if settings.auto_migrate_enabled:
+        try:
+            await asyncio.to_thread(ensure_database_ready)
+        except Exception:  # pragma: no cover - dépend de l'hébergeur
+            logger.exception("Migrations automatiques impossibles au démarrage")
+
+    if not settings.scheduler_enabled:
+        logger.info(
+            "Tâches périodiques internes désactivées (serverless) : "
+            "elles sont déclenchées par les crons /api/v1/cron/*."
+        )
+        yield
+        return
+
     if settings.notification_scan_enabled:
         tasks.append(
             asyncio.create_task(

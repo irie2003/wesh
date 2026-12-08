@@ -4,6 +4,7 @@ from app.api.v1.endpoints import (
     analysis,
     applications,
     assistant,
+    cron,
     dashboard,
     documents,
     health,
@@ -24,3 +25,4 @@ api_router.include_router(documents.router)
 api_router.include_router(assistant.router)
 api_router.include_router(notifications.router)
 api_router.include_router(settings.router)
+api_router.include_router(cron.router)
